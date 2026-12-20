@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 
 const LIBRARY_STORAGE_KEY = 'cenalog_library_v1';
 
@@ -82,13 +82,7 @@ export function getEffectiveRating(entry) {
 export function useLibrary() {
   const [library, setLibrary] = useState(loadLibrary);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(LIBRARY_STORAGE_KEY, JSON.stringify(library));
-    } catch {
-      // ignore storage quota errors
-    }
-  }, [library]);
+
 
   const ensureEntry = useCallback((prev, item) => {
     const existing = prev[item.id];
@@ -402,6 +396,7 @@ export function useLibrary() {
 
   return {
     library,
+    replaceLibrary: setLibrary,
     stats,
     syncTitleMeta,
     toggleWatchlist,
@@ -417,3 +412,4 @@ export function useLibrary() {
     importBackup,
   };
 }
+

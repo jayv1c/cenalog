@@ -20,6 +20,7 @@ export default function SettingsModal({ open, tmdbKey, onSaveKey, onExport, onIm
     if (!file) return;
     try {
       const text = await file.text();
+      if (!window.confirm('Restaurar este backup substituirá o diário atual. Deseja continuar?')) return;
       onImport(text);
       onClose();
     } catch (err) {
