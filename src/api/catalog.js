@@ -91,6 +91,7 @@ function normalizeTmdbItem(raw, fallbackType) {
     type,
     title: title || 'Sem título',
     year,
+    ...(type === 'series' ? seriesStatus(raw.status, raw.first_air_date, raw.last_air_date) : {}),
     genres: genres.length ? genres : ['Geral'],
     poster: raw.poster_path ? `${TMDB_IMG_POSTER}${raw.poster_path}` : null,
     backdrop: raw.backdrop_path ? `${TMDB_IMG_BACKDROP}${raw.backdrop_path}` : null,
@@ -100,7 +101,7 @@ function normalizeTmdbItem(raw, fallbackType) {
   };
 }
 
-function normalizeTvmazeShow(show) {
+export function normalizeTvmazeShow(show) {
   const year = show.premiered ? Number(show.premiered.slice(0, 4)) : null;
   return {
     id: `tvmaze:series:${show.id}`,
@@ -109,6 +110,7 @@ function normalizeTvmazeShow(show) {
     type: 'series',
     title: show.name || 'Sem título',
     year,
+    ...seriesStatus(show.status, show.premiered, show.ended),
     genres: show.genres?.length ? show.genres : ['Drama'],
     poster: show.image?.original || show.image?.medium || null,
     backdrop: show.image?.original || null,
@@ -117,6 +119,45 @@ function normalizeTvmazeShow(show) {
     runtime: show.averageRuntime || show.runtime || 45,
     status: show.status || '',
   };
+}
+
+function seriesStatus(status, start, end) {
+  const normalized = String(status || '').toLowerCase();
+  const ended = ['ended', 'canceled', 'cancelled'].includes(normalized);
+  const active = ['running', 'returning series', 'in production', 'planned', 'pilot', 'in development', 'to be determined'].includes(normalized);
+  const year = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? Number(date.slice(0, 4)) : null;
+  return { status: status || '', seriesEnded: ended ? true : active ? false : null,
+    year: year(start), endYear: ended ? year(end) : null };
+}
+
+export async function fetchSeriesStatus(item, tmdbKey) {
+  if (item.source === 'tmdb' && tmdbKey) {
+    const { url, headers } = buildTmdbRequest(`/tv/${item.externalId}`, tmdbKey);
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error('Status indisponível');
+    const raw = await res.json();
+    return seriesStatus(raw.status, raw.first_air_date, raw.last_air_date);
+  }
+  if (item.source === 'tvmaze') {
+    const res = await fetch(`${TVMAZE_BASE}/shows/${item.externalId}`, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) throw new Error('Status indisponível');
+    const raw = await res.json();
+    return seriesStatus(raw.status, raw.premiered, raw.ended);
+  }
+  throw new Error('Status indisponível');
+}
+
+export async function fetchWeeklyMovies(tmdbKey, start, end, signal) {
+  if (!tmdbKey) return [];
+  const { url, headers } = buildTmdbRequest('/discover/movie', tmdbKey, {
+    region: 'BR', 'release_date.gte': start, 'release_date.lte': end,
+    with_release_type: '2|3|4', sort_by: 'popularity.desc', include_adult: 'false',
+  });
+  const res = await fetch(url, { headers, signal });
+  if (!res.ok) throw new Error('Não foi possível consultar os lançamentos de filmes.');
+  const data = await res.json();
+  return (data.results || []).filter((movie) => movie.release_date >= start && movie.release_date <= end)
+    .map((movie) => ({ key: `movie-${movie.id}`, date: movie.release_date, label: 'Filme', item: normalizeTmdbItem(movie, 'movie') }));
 }
 
 export async function fetchTrendingCatalog(tmdbKey, typeFilter = 'all') {
@@ -241,7 +282,10 @@ export async function fetchTitleDetails(item, tmdbKey) {
   }
 
   // TVmaze show episodes
-  const res = await fetch(`${TVMAZE_BASE}/shows/${item.externalId}/episodes`);
+  const [res, status] = await Promise.all([
+    fetch(`${TVMAZE_BASE}/shows/${item.externalId}/episodes`),
+    fetchSeriesStatus(item, tmdbKey).catch(() => ({})),
+  ]);
   if (!res.ok) throw new Error('Erro ao carregar episódios da série.');
   const episodes = await res.json();
   const map = new Map();
@@ -262,6 +306,44 @@ export async function fetchTitleDetails(item, tmdbKey) {
 
   return {
     ...item,
+    ...status,
     seasons: Array.from(map.values()).sort((a, b) => a.number - b.number),
   };
+}
+
+export async function fetchSeasonPremieres(item, tmdbKey) {
+  let response;
+  if (item.source === 'tmdb' && tmdbKey) {
+    const { url, headers } = buildTmdbRequest(`/tv/${item.externalId}`, tmdbKey);
+    response = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error('Catálogo indisponível');
+    const data = await response.json();
+    return (data.seasons || []).filter((s) => s.season_number > 0 && s.air_date)
+      .map((s) => ({ number: s.season_number, date: s.air_date }));
+  }
+  if (item.source !== 'tvmaze') return [];
+  response = await fetch(`${TVMAZE_BASE}/shows/${item.externalId}/seasons`, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error('Catálogo indisponível');
+  const data = await response.json();
+  return data.filter((s) => s.number > 0 && s.premiereDate).map((s) => ({ number: s.number, date: s.premiereDate }));
+}
+
+async function tmdbJson(path, key, params = {}) {
+  const { url, headers } = buildTmdbRequest(path, key, params);
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) throw new Error('Não foi possível consultar plataformas.');
+  return res.json();
+}
+
+export async function fetchProvidersList(key) {
+  const results = await Promise.all(['movie', 'tv'].map((type) =>
+    tmdbJson(`/watch/providers/${type}`, key, { watch_region: 'BR' })));
+  return [...new Map(results.flatMap((r) => r.results || []).map((p) => [p.provider_id, p])).values()]
+    .sort((a, b) => a.provider_name.localeCompare(b.provider_name));
+}
+
+export async function fetchTitleProviders(item, key) {
+  const type = item.type === 'movie' ? 'movie' : 'tv';
+  const data = await tmdbJson(`/${type}/${item.externalId}/watch/providers`, key);
+  return new Set((data.results?.BR?.flatrate || []).map((p) => String(p.provider_id)));
 }

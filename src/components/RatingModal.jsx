@@ -1,16 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { X } from 'lucide-react';
+import { useDialogAccessibility } from './useDialogAccessibility';
 
 export default function RatingModal({ open, title, subtitle, initialValue, onSave, onClear, onClose }) {
   const [selected, setSelected] = useState(initialValue);
   const [hovered, setHovered] = useState(null);
-
-  useEffect(() => {
-    if (open) {
-      setSelected(initialValue);
-      setHovered(null);
-    }
-  }, [open, initialValue]);
+  const dialogRef = useDialogAccessibility(open, onClose);
 
   if (!open) return null;
 
@@ -19,6 +14,7 @@ export default function RatingModal({ open, title, subtitle, initialValue, onSav
   return (
     <div
       className="modal-backdrop top-layer"
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={`Avaliar ${title}`}

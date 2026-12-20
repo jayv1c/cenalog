@@ -1,10 +1,12 @@
 import { useState, useRef } from 'react';
 import { X, Download, Upload, KeyRound } from 'lucide-react';
+import { useDialogAccessibility } from './useDialogAccessibility';
 
 export default function SettingsModal({ open, tmdbKey, onSaveKey, onExport, onImport, onClose }) {
   const [draftKey, setDraftKey] = useState(tmdbKey || '');
   const [error, setError] = useState('');
   const fileRef = useRef(null);
+  const dialogRef = useDialogAccessibility(open, onClose);
 
   if (!open) return null;
 
@@ -25,12 +27,15 @@ export default function SettingsModal({ open, tmdbKey, onSaveKey, onExport, onIm
       onClose();
     } catch (err) {
       setError(err.message || 'Erro ao importar arquivo JSON.');
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
     }
   };
 
   return (
     <div
       className="modal-backdrop"
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Configurações"

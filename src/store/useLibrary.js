@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
+import { localDate, validDate } from './dates';
 
 const LIBRARY_STORAGE_KEY = 'cenalog_library_v1';
 
@@ -34,6 +35,8 @@ export function getSeriesProgress(entry) {
   let ratedSum = 0;
   let ratedCount = 0;
   let nextEp = null;
+  let partialEp = null;
+  let partialFraction = 0;
 
   seasons.forEach((s) => {
     const sRec = entry?.seasonRecords?.[s.number] || {};
@@ -46,6 +49,13 @@ export function getSeriesProgress(entry) {
       } else if (!nextEp) {
         nextEp = { season: s.number, episode: ep };
       }
+      if (!eRec.watched && eRec.progressMinutes > 0) {
+        const duration = ep.runtime || entry?.meta?.runtime || 45;
+        const minutes = Math.min(eRec.progressMinutes, duration);
+        watchedMinutes += minutes;
+        partialFraction += minutes / duration;
+        if (!partialEp) partialEp = { season: s.number, episode: ep, minutes: eRec.progressMinutes };
+      }
       if (typeof eRec.rating === 'number') {
         ratedSum += eRec.rating;
         ratedCount += 1;
@@ -54,11 +64,11 @@ export function getSeriesProgress(entry) {
   });
 
   const autoAvg = ratedCount > 0 ? Number((ratedSum / ratedCount).toFixed(2)) : null;
-  const pct = totalEps > 0 ? Math.round((watchedEps / totalEps) * 100) : 0;
+  const pct = totalEps > 0 ? Math.round(((watchedEps + partialFraction) / totalEps) * 100) : 0;
   const completed = totalEps > 0 && watchedEps === totalEps;
-  const inProgress = watchedEps > 0 && watchedEps < totalEps;
+  const inProgress = (watchedEps > 0 || Boolean(partialEp)) && watchedEps < totalEps;
 
-  return { totalEps, watchedEps, watchedMinutes, autoAvg, pct, completed, inProgress, nextEp };
+  return { totalEps, watchedEps, watchedMinutes, autoAvg, pct, completed, inProgress, nextEp: partialEp || nextEp };
 }
 
 export function getEffectiveRating(entry) {
@@ -100,6 +110,8 @@ export function useLibrary() {
       meta: item,
       watchlist: false,
       watched: false,
+      addedAt: localDate(),
+      watchedAt: null,
       overallRating: null,
       review: '',
       seasonRecords: {},
@@ -140,12 +152,26 @@ export function useLibrary() {
         const entry = ensureEntry(prev, item);
         return {
           ...prev,
-          [item.id]: { ...entry, watched: !entry.watched, updatedAt: Date.now() },
+          [item.id]: { ...entry, watched: !entry.watched, movieInProgress: false, movieProgressMinutes: 0, watchedAt: entry.watched ? null : localDate(), updatedAt: Date.now() },
         };
       });
     },
     [ensureEntry]
   );
+
+  const setMovieProgress = useCallback((item, minutes) => {
+    const runtime = Math.max(1, Number(item.runtime) || 120);
+    const value = Math.max(0, Math.min(runtime, Math.round(Number(minutes) || 0)));
+    setLibrary((prev) => {
+      const entry = ensureEntry(prev, item);
+      const watched = value >= runtime;
+      return { ...prev, [item.id]: {
+        ...entry, watched, movieInProgress: !watched, movieProgressMinutes: watched ? 0 : value,
+        progressAt: watched ? null : localDate(),
+        watchedAt: watched ? (entry.watchedAt || localDate()) : null, updatedAt: Date.now(),
+      } };
+    });
+  }, [ensureEntry]);
 
   const setMovieReview = useCallback(
     (item, review) => {
@@ -169,7 +195,8 @@ export function useLibrary() {
           [item.id]: {
             ...entry,
             overallRating: rating,
-            watched: item.type === 'movie' && rating !== null ? true : entry.watched,
+            watched: item.type === 'movie' && rating !== null && !entry.movieInProgress ? true : entry.watched,
+            watchedAt: item.type === 'movie' && rating !== null && !entry.watched && !entry.movieInProgress ? localDate() : entry.watchedAt,
             updatedAt: Date.now(),
           },
         };
@@ -215,7 +242,7 @@ export function useLibrary() {
                 ...sRec,
                 episodes: {
                   ...sRec.episodes,
-                  [epNumber]: { ...eRec, watched: !eRec.watched },
+                  [epNumber]: { ...eRec, watched: !eRec.watched, progressMinutes: 0, watchedAt: eRec.watched ? null : localDate() },
                 },
               },
             },
@@ -227,6 +254,24 @@ export function useLibrary() {
     [ensureEntry]
   );
 
+  const setEpisodeProgress = useCallback((item, seasonNumber, epNumber, minutes, runtime) => {
+    const limit = Math.max(1, Number(runtime) || 45);
+    const value = Math.max(0, Math.min(limit, Math.round(Number(minutes) || 0)));
+    setLibrary((prev) => {
+      const entry = ensureEntry(prev, item);
+      const season = entry.seasonRecords?.[seasonNumber] || { episodes: {} };
+      const episode = season.episodes?.[epNumber] || {};
+      const watched = value >= limit;
+      return { ...prev, [item.id]: { ...entry, updatedAt: Date.now(),
+        seasonRecords: { ...entry.seasonRecords, [seasonNumber]: { ...season,
+          episodes: { ...season.episodes, [epNumber]: { ...episode, watched,
+            progressMinutes: watched ? 0 : value, progressAt: watched ? null : localDate(),
+            watchedAt: watched ? (episode.watchedAt || localDate()) : null } },
+        } },
+      } };
+    });
+  }, [ensureEntry]);
+
   const toggleSeasonWatchedAll = useCallback(
     (item, seasonNumber, episodesMeta) => {
       setLibrary((prev) => {
@@ -236,7 +281,10 @@ export function useLibrary() {
         const nextEpisodes = { ...(sRec.episodes || {}) };
         episodesMeta.forEach((ep) => {
           const cur = nextEpisodes[ep.number] || { watched: false, rating: null, comment: '' };
-          nextEpisodes[ep.number] = { ...cur, watched: !allWatched };
+          nextEpisodes[ep.number] = {
+            ...cur, watched: !allWatched, progressMinutes: 0,
+            watchedAt: allWatched ? null : (cur.watched && cur.watchedAt ? cur.watchedAt : localDate()),
+          };
         });
         return {
           ...prev,
@@ -274,6 +322,8 @@ export function useLibrary() {
                     ...eRec,
                     rating,
                     watched: rating !== null ? true : eRec.watched,
+                    progressMinutes: rating !== null ? 0 : eRec.progressMinutes || 0,
+                    watchedAt: rating !== null && !eRec.watched ? localDate() : eRec.watchedAt,
                   },
                 },
               },
@@ -314,6 +364,97 @@ export function useLibrary() {
     [ensureEntry]
   );
 
+  const setWatchedDate = useCallback((id, date, seasonNumber, episodeNumber) => {
+    if (!validDate(date) || date > localDate()) return;
+    setLibrary((prev) => {
+      const entry = prev[id];
+      if (!entry) return prev;
+      if (entry.meta?.type === 'movie' && entry.watched) {
+        return { ...prev, [id]: { ...entry, watchedAt: date, updatedAt: Date.now() } };
+      }
+      if (entry.meta?.type === 'movie' && entry.movieInProgress) {
+        return { ...prev, [id]: { ...entry, progressAt: date, updatedAt: Date.now() } };
+      }
+      const season = entry.seasonRecords?.[seasonNumber];
+      const episode = season?.episodes?.[episodeNumber];
+      if (!episode?.watched && !(episode?.progressMinutes > 0)) return prev;
+      return { ...prev, [id]: {
+        ...entry, updatedAt: Date.now(),
+        seasonRecords: { ...entry.seasonRecords, [seasonNumber]: {
+          ...season, episodes: { ...season.episodes, [episodeNumber]: { ...episode, [episode.watched ? 'watchedAt' : 'progressAt']: date } },
+        } },
+      } };
+    });
+  }, []);
+
+  const removeTitle = useCallback((id) => {
+    setLibrary((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }, []);
+
+  const removeEpisode = useCallback((id, seasonNumber, episodeNumber) => {
+    setLibrary((prev) => {
+      const entry = prev[id];
+      const season = entry?.seasonRecords?.[seasonNumber];
+      if (!season?.episodes?.[episodeNumber]) return prev;
+      const episodes = { ...season.episodes };
+      delete episodes[episodeNumber];
+      return { ...prev, [id]: { ...entry, updatedAt: Date.now(),
+        viewingSessions: (entry.viewingSessions || []).filter((s) => String(s.season) !== String(seasonNumber) || String(s.episode) !== String(episodeNumber)),
+        seasonRecords: { ...entry.seasonRecords, [seasonNumber]: { ...season, episodes } },
+      } };
+    });
+  }, []);
+
+  const addViewingSession = useCallback((item, session) => {
+    if (!validDate(session.date) || session.date > localDate()) return;
+    setLibrary((prev) => {
+      const entry = prev[item.id];
+      if (!entry) return prev;
+      const record = { ...session, id: crypto.randomUUID(), minutes: Math.max(1, Math.round(Number(session.minutes) || 1)) };
+      return { ...prev, [item.id]: { ...entry, viewingSessions: [...(entry.viewingSessions || []), record], updatedAt: Date.now() } };
+    });
+  }, []);
+
+  const changeViewingSession = useCallback((id, sessionId, date) => {
+    if (date && (!validDate(date) || date > localDate())) return;
+    setLibrary((prev) => {
+      const entry = prev[id];
+      if (!entry) return prev;
+      const sessions = (entry.viewingSessions || []).flatMap((s) => s.id !== sessionId ? [s] : date ? [{ ...s, date }] : []);
+      return { ...prev, [id]: { ...entry, viewingSessions: sessions, updatedAt: Date.now() } };
+    });
+  }, []);
+
+  const setReleaseAlerts = useCallback((item, enabled) => {
+    setLibrary((prev) => {
+      const entry = ensureEntry(prev, item);
+      return { ...prev, [item.id]: { ...entry, watchlist: entry.watchlist || (!prev[item.id] && enabled),
+        releaseAlerts: enabled, releaseCheckedAt: localDate(), updatedAt: Date.now() } };
+    });
+  }, [ensureEntry]);
+
+  const saveReleaseCheck = useCallback((id, date, alerts, meta) => {
+    setLibrary((prev) => {
+      const entry = prev[id];
+      if (!entry?.releaseAlerts) return prev;
+      const existing = entry.releaseNotices || [];
+      const keys = new Set([...(entry.releaseSeen || []), ...existing.map((a) => a.key)]);
+      return { ...prev, [id]: { ...entry, meta: { ...entry.meta, ...meta }, releaseCheckedAt: date,
+        releaseSeen: [...new Set([...keys, ...alerts.map((a) => a.key)])],
+        releaseNotices: [...existing, ...alerts.filter((a) => !keys.has(a.key))], updatedAt: Date.now() } };
+    });
+  }, []);
+
+  const clearReleaseNotice = useCallback((id, key) => {
+    setLibrary((prev) => !prev[id] ? prev : { ...prev, [id]: { ...prev[id],
+      releaseNotices: (prev[id].releaseNotices || []).filter((a) => a.key !== key), updatedAt: Date.now() } });
+  }, []);
+
   const exportBackup = useCallback(() => {
     const blob = new Blob([JSON.stringify(library, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -326,7 +467,12 @@ export function useLibrary() {
 
   const importBackup = useCallback((jsonText) => {
     const parsed = JSON.parse(jsonText);
-    if (!parsed || typeof parsed !== 'object') {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
+      Object.entries(parsed).some(([id, entry]) => !entry || typeof entry !== 'object' ||
+        !entry.meta || entry.meta.id !== id || !['movie', 'series'].includes(entry.meta.type) ||
+        typeof entry.meta.title !== 'string' ||
+        (entry.viewingSessions != null && !Array.isArray(entry.viewingSessions)) ||
+        (entry.meta.seasons != null && !Array.isArray(entry.meta.seasons)))) {
       throw new Error('Arquivo de backup inválido.');
     }
     setLibrary(parsed);
@@ -346,11 +492,18 @@ export function useLibrary() {
       const meta = entry.meta;
       if (!meta) return;
       const primaryGenre = meta.genres?.[0] || 'Geral';
+      const extraMinutes = (entry.viewingSessions || []).reduce((sum, s) => sum + (Number(s.minutes) || 0), 0);
+      totalMinutes += extraMinutes;
+      byGenre[primaryGenre] = (byGenre[primaryGenre] || 0) + extraMinutes;
 
       if (meta.type === 'movie') {
         if (entry.watched) {
           moviesWatched += 1;
           const mins = meta.runtime || 120;
+          totalMinutes += mins;
+          byGenre[primaryGenre] = (byGenre[primaryGenre] || 0) + mins;
+        } else if (entry.movieInProgress) {
+          const mins = Math.max(0, Number(entry.movieProgressMinutes) || 0);
           totalMinutes += mins;
           byGenre[primaryGenre] = (byGenre[primaryGenre] || 0) + mins;
         }
@@ -401,13 +554,23 @@ export function useLibrary() {
     syncTitleMeta,
     toggleWatchlist,
     toggleMovieWatched,
+    setMovieProgress,
     setMovieReview,
     setOverallRating,
     setSeasonRating,
     toggleEpisodeWatched,
+    setEpisodeProgress,
     toggleSeasonWatchedAll,
     setEpisodeRating,
     setEpisodeComment,
+    setWatchedDate,
+    removeTitle,
+    removeEpisode,
+    addViewingSession,
+    changeViewingSession,
+    setReleaseAlerts,
+    saveReleaseCheck,
+    clearReleaseNotice,
     exportBackup,
     importBackup,
   };

@@ -1,6 +1,22 @@
-import { useState, useEffect } from 'react';
-import { X, Star, Check, Bookmark } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, Star, Check, Bookmark, Trash2 } from 'lucide-react';
 import { getSeasonAvg, getSeriesProgress } from '../store/useLibrary';
+import DateEditButton from './DateEditButton';
+import MovieProgress from './MovieProgress';
+import EpisodeProgress from './EpisodeProgress';
+import ViewingSessionForm from './ViewingSessionForm';
+import { useDialogAccessibility } from './useDialogAccessibility';
+import AutoSaveNote from './AutoSaveNote';
+import { dateLabel } from '../store/dates';
+
+function Synopsis({ text }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!text) return null;
+  return <div className="synopsis">
+    <p className={expanded ? '' : 'synopsis-clamped'}>{text}</p>
+    {text.length > 130 && <button type="button" onClick={() => setExpanded((v) => !v)}>{expanded ? 'Ver menos' : 'Ver sinopse completa'}</button>}
+  </div>;
+}
 
 export default function TitleDetailModal({
   item,
@@ -8,23 +24,22 @@ export default function TitleDetailModal({
   loadingDetails,
   errorDetails,
   onClose,
+  onDelete,
   onToggleWatchlist,
-  onToggleMovieWatched,
+  onSetMovieProgress,
   onChangeMovieReview,
   onToggleEpisodeWatched,
+  onSetEpisodeProgress,
+  onAddSession,
+  onReleaseAlerts,
   onToggleSeasonWatchedAll,
   onChangeEpisodeComment,
+  onChangeWatchedDate,
   onOpenRating,
 }) {
-  const [activeSeason, setActiveSeason] = useState(1);
+  const [activeSeason, setActiveSeason] = useState(null);
 
-  useEffect(() => {
-    if (item?.seasons?.length) {
-      setActiveSeason(item.seasons[0].number);
-    } else {
-      setActiveSeason(1);
-    }
-  }, [item?.id, item?.seasons?.length]);
+  const dialogRef = useDialogAccessibility(Boolean(item), onClose);
 
   if (!item) return null;
 
@@ -41,6 +56,7 @@ export default function TitleDetailModal({
   return (
     <div
       className="modal-backdrop"
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={item.title}
@@ -48,7 +64,11 @@ export default function TitleDetailModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal-shell">
+      <div className="modal-shell title-modal">
+        <div className="detail-navigation">
+          <button type="button" className="btn" onClick={onClose}><ArrowLeft size={17} /> Voltar</button>
+          {entry && <button type="button" className="delete-record" aria-label={`Excluir ${item.title}`} onClick={() => onDelete(item)}><Trash2 size={18} /></button>}
+        </div>
         <div className="detail-hero">
           {(item.backdrop || item.poster) && (
             <div className="detail-hero-bg" style={{ backgroundImage: `url(${item.backdrop || item.poster})` }} />
@@ -68,29 +88,18 @@ export default function TitleDetailModal({
                   <h2 style={{ fontSize: 22, lineHeight: 1.15 }}>{item.title}</h2>
                   <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
                     {isMovie ? 'Filme' : 'Série'}
-                    {item.year ? ` • ${item.year}` : ''}
+                    {item.year ? ` • ${item.year}${!isMovie ? ` – ${item.seriesEnded && item.endYear ? item.endYear : ''}` : ''}` : ''}
                     {isMovie && item.runtime ? ` • ${item.runtime} min` : ''}
                     {item.genres?.length ? ` • ${item.genres.slice(0, 3).join(', ')}` : ''}
                   </p>
                 </div>
-                <button type="button" className="modal-close" onClick={onClose} aria-label="Fechar">
-                  <X size={16} />
-                </button>
               </div>
 
-              <p style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.55, maxHeight: 84, overflow: 'hidden' }}>
-                {item.synopsis}
-              </p>
+              <Synopsis key={item.id} text={item.synopsis} />
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                 {isMovie ? (
-                  <button
-                    type="button"
-                    className={`btn ${entry?.watched ? 'btn-primary' : ''}`}
-                    onClick={() => onToggleMovieWatched(item)}
-                  >
-                    <Check size={14} /> {entry?.watched ? 'Assistido' : 'Marcar assistido'}
-                  </button>
+                  <span className="source-indicator">{entry?.watched ? 'Assistido' : entry?.movieInProgress ? 'Em andamento' : 'Ainda não assistido'}</span>
                 ) : (
                   progress && (
                     <span className="source-indicator tabular">
@@ -119,6 +128,18 @@ export default function TitleDetailModal({
         </div>
 
         <div className="modal-body">
+          {!isMovie && item.seriesEnded === true && <div className="series-ended-label">Série encerrada</div>}
+          {!isMovie && item.seriesEnded === false && <label className="release-toggle">
+            <input type="checkbox" checked={Boolean(entry?.releaseAlerts)} onChange={(e) => onReleaseAlerts(item, e.target.checked)} />
+            Avisar sobre novas temporadas neste app
+          </label>}
+          {isMovie && <MovieProgress key={item.id + ':' + Boolean(entry?.watched) + ':' + Boolean(entry?.movieInProgress) + ':' + (entry?.movieProgressMinutes || 0)}
+            item={item} entry={entry} onSave={onSetMovieProgress} />}
+          {isMovie && (entry?.watched || entry?.movieInProgress) && <ViewingSessionForm runtime={item.runtime || 120} onSave={(session) => onAddSession(item, session)} />}
+          {isMovie && (entry?.watched || entry?.movieInProgress) && <div className="detail-date-row">
+            <DateEditButton value={entry.watched ? entry.watchedAt : entry.progressAt} title={item.title}
+              onChange={(date) => onChangeWatchedDate(item.id, date)} />
+          </div>}
           {/* Overall Rating */}
           <div
             style={{
@@ -170,12 +191,10 @@ export default function TitleDetailModal({
           {isMovie ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <label style={{ fontSize: 13, fontWeight: 700 }}>Sua review / anotações</label>
-              <textarea
-                rows={4}
-                className="textarea"
+              <AutoSaveNote key={item.id} multiline
                 placeholder="Escreva o que achou do filme..."
                 value={entry?.review || ''}
-                onChange={(e) => onChangeMovieReview(item, e.target.value)}
+                onSave={(value) => onChangeMovieReview(item, value)}
               />
             </div>
           ) : loadingDetails ? (
@@ -292,7 +311,7 @@ export default function TitleDetailModal({
                                 </div>
                                 <div style={{ fontSize: 11, color: 'var(--text-subtle)' }}>
                                   {ep.runtime || item.runtime || 45} min
-                                  {ep.airDate ? ` • ${ep.airDate}` : ''}
+                                  {ep.airDate ? ` • Estreia: ${dateLabel(ep.airDate)}` : ''}
                                 </div>
                               </div>
                             </div>
@@ -317,17 +336,21 @@ export default function TitleDetailModal({
                                 {typeof eRec.rating === 'number' ? `${eRec.rating.toFixed(1)}` : 'Avaliar'}
                               </span>
                             </button>
+                            {(eRec.watched || eRec.progressMinutes > 0) && <DateEditButton
+                              value={eRec.watched ? eRec.watchedAt : eRec.progressAt} title={`${item.title} T${currentSeasonMeta.number}E${ep.number}`}
+                              onChange={(date) => onChangeWatchedDate(item.id, date, currentSeasonMeta.number, ep.number)} />}
                           </div>
 
-                          <input
-                            type="text"
-                            className="input"
-                            style={{ padding: '6px 10px', fontSize: 12 }}
+                          {!eRec.watched && <EpisodeProgress key={`${item.id}-${currentSeasonMeta.number}-${ep.number}-${eRec.progressMinutes || 0}`}
+                            value={eRec.progressMinutes || 0} runtime={ep.runtime || item.runtime || 45}
+                            onSave={(minutes) => onSetEpisodeProgress(item, currentSeasonMeta.number, ep.number, minutes, ep.runtime || item.runtime || 45)} />}
+                          {(eRec.watched || eRec.progressMinutes > 0) && <ViewingSessionForm runtime={ep.runtime || item.runtime || 45}
+                            onSave={(session) => onAddSession(item, { ...session, season: currentSeasonMeta.number, episode: ep.number })} />}
+
+                          <AutoSaveNote key={`${item.id}-${currentSeasonMeta.number}-${ep.number}`}
                             placeholder="Comentário rápido deste episódio..."
                             value={eRec.comment || ''}
-                            onChange={(e) =>
-                              onChangeEpisodeComment(item, currentSeasonMeta.number, ep.number, e.target.value)
-                            }
+                            onSave={(value) => onChangeEpisodeComment(item, currentSeasonMeta.number, ep.number, value)}
                           />
                         </div>
                       );
