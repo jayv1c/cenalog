@@ -6,6 +6,7 @@ import MovieProgress from './MovieProgress';
 import EpisodeProgress from './EpisodeProgress';
 import ViewingSessionForm from './ViewingSessionForm';
 import ViewingSource from './ViewingSource';
+import WatchAvailability from './WatchAvailability';
 import { useDialogAccessibility } from './useDialogAccessibility';
 import AutoSaveNote from './AutoSaveNote';
 import { dateLabel } from '../store/dates';
@@ -22,6 +23,8 @@ function Synopsis({ text }) {
 export default function TitleDetailModal({
   item,
   entry,
+  tmdbKey,
+  onSettings,
   loadingDetails,
   errorDetails,
   onClose,
@@ -99,6 +102,7 @@ export default function TitleDetailModal({
               </div>
 
               <Synopsis key={item.id} text={item.synopsis} />
+              <WatchAvailability key={item.id} item={item} tmdbKey={tmdbKey} onSettings={onSettings} />
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                 {isMovie ? (

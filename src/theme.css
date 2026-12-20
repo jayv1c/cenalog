@@ -492,6 +492,22 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .synopsis { color: var(--text-muted); font-size: 13px; line-height: 1.55; }
 .synopsis-clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .synopsis button { border: 0; background: transparent; color: var(--accent); padding: 4px 0; font-size: 12px; }
+.watch-availability {
+  display: grid; gap: 5px; padding: 10px 12px; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--bg-card); color: var(--text-muted); font-size: 12px;
+}
+.availability-heading, .availability-heading h3 { display: flex; align-items: center; gap: 6px; }
+.availability-heading { justify-content: space-between; }
+.availability-heading h3 { margin: 0; color: var(--text); font-size: 14px; }
+.availability-heading h3 svg { color: var(--accent); }
+.watch-availability p { margin: 0; line-height: 1.45; }
+.watch-availability strong { color: var(--text); }
+.availability-refresh, .availability-link { border: 0; background: transparent; color: var(--accent); cursor: pointer; }
+.availability-refresh { display: grid; place-items: center; width: 30px; height: 30px; }
+.availability-link { padding: 0; text-decoration: underline; }
+.watch-availability .availability-credit { font-size: 10px; color: var(--text-subtle); }
+.availability-credit a { color: var(--accent); white-space: nowrap; }
+.availability-credit a svg { vertical-align: middle; }
 .autosave-note { display: grid; gap: 3px; }
 .autosave-note small { color: var(--text-subtle); font-size: 10px; }
 .modal-shell { min-height: 0; }

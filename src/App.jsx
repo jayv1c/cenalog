@@ -782,6 +782,8 @@ export default function App() {
 
       {/* Detail Modal */}
       <TitleDetailModal
+        tmdbKey={tmdbKey}
+        onSettings={() => { closeTitle(); setSettingsOpen(true); }}
         key={activeItem?.id || 'closed'}
         item={activeItem}
         entry={activeItem ? library[activeItem.id] : null}

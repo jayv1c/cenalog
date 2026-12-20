@@ -1,3 +1,6 @@
+import { summarizeAvailability } from '../store/availability.js';
+import { localDate } from '../store/dates.js';
+
 const TMDB_BASE = 'https://api.themoviedb.org/3';
 const TMDB_IMG_POSTER = 'https://image.tmdb.org/t/p/w500';
 const TMDB_IMG_BACKDROP = 'https://image.tmdb.org/t/p/w1280';
@@ -354,4 +357,33 @@ export async function fetchRelatedTitles(item, key) {
   const data = await tmdbJson(`/${type}/${item.externalId}/recommendations`, key);
   return (data.results || []).filter((r) => !r.adult)
     .map((r) => normalizeTmdbItem(r, item.type)).filter((r) => r.poster);
+}
+
+
+export async function fetchWatchAvailability(item, key) {
+  if (!key) throw new Error('missing-key');
+  let id = item.externalId;
+  const type = item.type === 'movie' ? 'movie' : 'tv';
+  if (item.source !== 'tmdb') {
+    if (item.source !== 'tvmaze' || type !== 'tv') throw new Error('Título não identificado.');
+    const data = await tmdbJson('/search/tv', key, { query: item.title, include_adult: 'false' });
+    const normalize = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const matches = (data.results || []).filter((r) =>
+      [r.name, r.original_name].some((name) => normalize(name) === normalize(item.title)) &&
+      (!item.year || Number(r.first_air_date?.slice(0, 4)) === item.year));
+    if (matches.length !== 1) throw new Error('Título não identificado.');
+    id = matches[0].id;
+  }
+  const [watch, cinema] = await Promise.allSettled([
+    tmdbJson(`/${type}/${id}/watch/providers`, key),
+    type === 'movie' ? tmdbJson(`/movie/${id}/release_dates`, key) : Promise.resolve(null),
+  ]);
+  if (watch.status === 'rejected' && cinema.status === 'rejected') throw new Error('Disponibilidade indisponível.');
+  const region = watch.status === 'fulfilled' ? watch.value.results?.BR : null;
+  const releases = cinema.status === 'fulfilled' ? cinema.value?.results?.find((r) => r.iso_3166_1 === 'BR')?.release_dates : [];
+  const now = new Date();
+  const since = new Date(now);
+  since.setDate(since.getDate() - 28);
+  return { ...summarizeAvailability(region, releases, localDate(now), localDate(since)),
+    streamingKnown: watch.status === 'fulfilled', cinemaKnown: cinema.status === 'fulfilled' };
 }
