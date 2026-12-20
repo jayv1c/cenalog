@@ -327,6 +327,30 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .viewing-source label { display: flex; flex-direction: column; gap: 5px; color: var(--text-muted); font-size: 12px; }
 .viewing-source select { min-width: 155px; max-width: 100%; }
 .viewing-source .input { padding: 8px 10px; }
+.viewing-source { width: fit-content; max-width: 100%; align-items: end; }
+.source-label, .source-control { display: flex; align-items: center; gap: 6px; }
+.source-selection { display: grid; gap: 5px; color: var(--text-muted); font-size: 12px; }
+.source-selection .pill-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; }
+.source-clear {
+  display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--bg-card);
+  color: var(--text-muted); cursor: pointer;
+}
+.source-clear:hover { color: var(--text); border-color: var(--border-strong); }
+.stats-grid { align-items: start; }
+.source-caption { font-size: 12px; margin: 0 0 8px; }
+.source-ranking { list-style: none; margin: 0; padding: 0; display: grid; gap: 11px; }
+.source-rank-line { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 4px; }
+.source-rank-position { color: var(--accent); min-width: 24px; }
+.source-rank-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.session-fields {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  align-items: end; gap: 10px; padding: 10px 0;
+}
+.session-fields small { grid-column: 1 / -1; }
+.session-fields .session-date { justify-content: flex-start; align-self: end; min-height: 36px; }
+.session-fields .input { max-width: 100%; }
+.session-fields > .btn { justify-self: start; }
 .weekly-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
 .weekly-heading h2 { font-size: clamp(26px, 3.8vw, 42px); line-height: 1.15; margin: 5px 0; letter-spacing: -.045em; }
 .weekly-heading p, .weekly-note, .weekly-credit { color: var(--text-muted); font-size: 13px; }

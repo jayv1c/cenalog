@@ -43,6 +43,7 @@ import DeleteConfirm from './components/DeleteConfirm';
 import CatalogFilters from './components/CatalogFilters';
 import { useCatalogFilters } from './store/useCatalogFilters';
 import { useReleaseAlerts } from './store/useReleaseAlerts';
+import { viewingSourceStats } from './store/viewingStats';
 import brandMark from './assets/cenalog-mark.svg';
 
 function mediaSummary(library, type) {
@@ -79,7 +80,7 @@ function mediaSummary(library, type) {
   };
 }
 
-function MediaStats({ type, summary }) {
+function MediaStats({ type, summary, sources }) {
   const isMovie = type === 'movie';
   const hours = Math.floor(summary.minutes / 60);
   const rows = [
@@ -101,6 +102,15 @@ function MediaStats({ type, summary }) {
       <div className="genre-bar-head"><span>{genre}</span><span>{mins} min</span></div>
       <div className="genre-bar-track"><div className="genre-bar-fill" style={{ width: `${mins / summary.minutes * 100}%` }} /></div>
     </div>) : <p className="muted">Ainda não há tempo assistido registrado.</p>}
+    <h4>Top 5 meios de assistir</h4>
+    <p className="muted source-caption">Por número de registros, incluindo sessões extras.</p>
+    {sources.top.length ? <ol className="source-ranking">{sources.top.map(({ label, count }, index) =>
+      <li key={label}>
+        <div className="source-rank-line"><span className="source-rank-position">{index + 1}º</span>
+          <span className="source-rank-name">{label}</span><strong>{count}</strong></div>
+        <div className="genre-bar-track"><div className="genre-bar-fill" style={{ width: `${count / sources.top[0].count * 100}%` }} /></div>
+      </li>)}</ol> : <p className="muted">Nenhum meio de assistir informado ainda.</p>}
+    {sources.unreported > 0 && <p className="muted source-caption">{sources.unreported} registro(s) sem meio informado.</p>}
   </section>;
 }
 
@@ -158,6 +168,7 @@ export default function App() {
     toggleWatchlist,
     toggleMovieWatched,
     setMovieProgress,
+    clearMovieProgress,
     setMovieReview,
     setOverallRating,
     setSeasonRating,
@@ -399,6 +410,10 @@ export default function App() {
   const summaries = useMemo(() => ({
     movie: mediaSummary(library, 'movie'),
     series: mediaSummary(library, 'series'),
+  }), [library]);
+  const sourceStats = useMemo(() => ({
+    movie: viewingSourceStats(library, 'movie'),
+    series: viewingSourceStats(library, 'series'),
   }), [library]);
 
   if (cloud.status === "starting" || cloud.status === "loading" || cloud.status === "load-error") {
@@ -758,8 +773,8 @@ export default function App() {
           <section className="stats-section">
             <div className="section-heading"><div className="section-kicker"><BarChart3 size={13} /> SEUS DADOS</div><h2>Estatísticas</h2></div>
             <div className="stats-grid">
-              <MediaStats type="movie" summary={summaries.movie} />
-              <MediaStats type="series" summary={summaries.series} />
+              <MediaStats type="movie" summary={summaries.movie} sources={sourceStats.movie} />
+              <MediaStats type="series" summary={summaries.series} sources={sourceStats.series} />
             </div>
           </section>
         )}
@@ -776,7 +791,8 @@ export default function App() {
         onDelete={(meta) => setDeleteTarget({ meta })}
         onToggleWatchlist={toggleWatchlist}
         onToggleMovieWatched={toggleMovieWatched}
-        onSetMovieProgress={(item, minutes) => { setMovieProgress(item, minutes); showToast('Progresso salvo!'); }}
+        onSetMovieProgress={(item, minutes, source) => { setMovieProgress(item, minutes, source); showToast('Progresso salvo!'); }}
+        onClearMovieProgress={(id) => { clearMovieProgress(id); showToast('Progresso desmarcado.'); }}
         onChangeMovieReview={setMovieReview}
         onToggleEpisodeWatched={toggleEpisodeWatched}
         onAddSession={(item, session) => { addViewingSession(item, session); showToast('Sessão salva!'); }}

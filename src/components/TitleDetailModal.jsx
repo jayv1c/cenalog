@@ -28,6 +28,7 @@ export default function TitleDetailModal({
   onDelete,
   onToggleWatchlist,
   onSetMovieProgress,
+  onClearMovieProgress,
   onChangeMovieReview,
   onToggleEpisodeWatched,
   onSetEpisodeProgress,
@@ -136,14 +137,12 @@ export default function TitleDetailModal({
             Avisar sobre novas temporadas neste app
           </label>}
           {isMovie && <MovieProgress key={item.id + ':' + Boolean(entry?.watched) + ':' + Boolean(entry?.movieInProgress) + ':' + (entry?.movieProgressMinutes || 0)}
-            item={item} entry={entry} onSave={onSetMovieProgress} />}
+            item={item} entry={entry} onSave={onSetMovieProgress} onClear={onClearMovieProgress} onSourceChange={onViewingSource} />}
           {isMovie && (entry?.watched || entry?.movieInProgress) && <ViewingSessionForm runtime={item.runtime || 120} onSave={(session) => onAddSession(item, session)} />}
           {isMovie && (entry?.watched || entry?.movieInProgress) && <div className="detail-date-row">
             <DateEditButton value={entry.watched ? entry.watchedAt : entry.progressAt} title={item.title}
               onChange={(date) => onChangeWatchedDate(item.id, date)} />
           </div>}
-          {isMovie && (entry?.watched || entry?.movieInProgress) && <ViewingSource
-            value={entry.viewingSource || ''} onChange={(source) => onViewingSource(item.id, source)} />}
           {/* Overall Rating */}
           <div
             style={{

@@ -159,19 +159,27 @@ export function useLibrary() {
     [ensureEntry]
   );
 
-  const setMovieProgress = useCallback((item, minutes) => {
+  const setMovieProgress = useCallback((item, minutes, source) => {
     const runtime = Math.max(1, Number(item.runtime) || 120);
     const value = Math.max(0, Math.min(runtime, Math.round(Number(minutes) || 0)));
     setLibrary((prev) => {
       const entry = ensureEntry(prev, item);
       const watched = value >= runtime;
       return { ...prev, [item.id]: {
-        ...entry, watched, movieInProgress: !watched, movieProgressMinutes: watched ? 0 : value,
+          ...entry, watched, movieInProgress: !watched, movieProgressMinutes: watched ? 0 : value,
+          viewingSource: source === undefined ? entry.viewingSource || '' : String(source).trim().slice(0, 80),
         progressAt: watched ? null : localDate(),
         watchedAt: watched ? (entry.watchedAt || localDate()) : null, updatedAt: Date.now(),
       } };
     });
   }, [ensureEntry]);
+
+  const clearMovieProgress = useCallback((id) => {
+    setLibrary((prev) => !prev[id] ? prev : { ...prev, [id]: {
+      ...prev[id], watched: false, movieInProgress: false, movieProgressMinutes: 0,
+      watchedAt: null, progressAt: null, updatedAt: Date.now(),
+    } });
+  }, []);
 
   const setMovieReview = useCallback(
     (item, review) => {
@@ -574,6 +582,7 @@ export function useLibrary() {
     toggleWatchlist,
     toggleMovieWatched,
     setMovieProgress,
+    clearMovieProgress,
     setMovieReview,
     setOverallRating,
     setSeasonRating,
