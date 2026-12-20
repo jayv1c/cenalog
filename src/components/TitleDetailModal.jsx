@@ -5,6 +5,7 @@ import DateEditButton from './DateEditButton';
 import MovieProgress from './MovieProgress';
 import EpisodeProgress from './EpisodeProgress';
 import ViewingSessionForm from './ViewingSessionForm';
+import ViewingSource from './ViewingSource';
 import { useDialogAccessibility } from './useDialogAccessibility';
 import AutoSaveNote from './AutoSaveNote';
 import { dateLabel } from '../store/dates';
@@ -31,6 +32,7 @@ export default function TitleDetailModal({
   onToggleEpisodeWatched,
   onSetEpisodeProgress,
   onAddSession,
+  onViewingSource,
   onReleaseAlerts,
   onToggleSeasonWatchedAll,
   onChangeEpisodeComment,
@@ -140,6 +142,8 @@ export default function TitleDetailModal({
             <DateEditButton value={entry.watched ? entry.watchedAt : entry.progressAt} title={item.title}
               onChange={(date) => onChangeWatchedDate(item.id, date)} />
           </div>}
+          {isMovie && (entry?.watched || entry?.movieInProgress) && <ViewingSource
+            value={entry.viewingSource || ''} onChange={(source) => onViewingSource(item.id, source)} />}
           {/* Overall Rating */}
           <div
             style={{
@@ -340,6 +344,10 @@ export default function TitleDetailModal({
                               value={eRec.watched ? eRec.watchedAt : eRec.progressAt} title={`${item.title} T${currentSeasonMeta.number}E${ep.number}`}
                               onChange={(date) => onChangeWatchedDate(item.id, date, currentSeasonMeta.number, ep.number)} />}
                           </div>
+
+                          {(eRec.watched || eRec.progressMinutes > 0) && <ViewingSource key={currentSeasonMeta.number + '-' + ep.number}
+                            value={eRec.viewingSource || ''}
+                            onChange={(source) => onViewingSource(item.id, source, currentSeasonMeta.number, ep.number)} />}
 
                           {!eRec.watched && <EpisodeProgress key={`${item.id}-${currentSeasonMeta.number}-${ep.number}-${eRec.progressMinutes || 0}`}
                             value={eRec.progressMinutes || 0} runtime={ep.runtime || item.runtime || 45}

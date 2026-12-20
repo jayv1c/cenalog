@@ -310,6 +310,23 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .menu-short { display: none; }
 .home-content { display: grid; gap: 25px; }
 .weekly-section { min-width: 0; }
+.discovery-shelf { margin: 22px 0; min-width: 0; }
+.discovery-heading { margin-bottom: 10px; }
+.discovery-heading h3 { font-size: clamp(19px, 2.5vw, 25px); letter-spacing: -.035em; }
+.discovery-heading p { color: var(--text-muted); font-size: 12px; margin-top: 3px; }
+.discovery-switch { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.discovery-switch button {
+  color: var(--text-muted); background: none; border: 0; border-bottom: 2px solid transparent;
+  padding: 3px 0; font: inherit; font-size: clamp(15px, 2vw, 21px); font-weight: 700; cursor: pointer;
+}
+.discovery-switch button[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.discovery-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.for-you { margin: 24px 0; min-width: 0; }
+.recommendation-reason { display: block; color: var(--text-muted); font-size: 11px; line-height: 1.35; margin-top: 4px; }
+.viewing-source { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; }
+.viewing-source label { display: flex; flex-direction: column; gap: 5px; color: var(--text-muted); font-size: 12px; }
+.viewing-source select { min-width: 155px; max-width: 100%; }
+.viewing-source .input { padding: 8px 10px; }
 .weekly-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
 .weekly-heading h2 { font-size: clamp(26px, 3.8vw, 42px); line-height: 1.15; margin: 5px 0; letter-spacing: -.045em; }
 .weekly-heading p, .weekly-note, .weekly-credit { color: var(--text-muted); font-size: 13px; }

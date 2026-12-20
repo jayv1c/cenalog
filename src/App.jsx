@@ -37,6 +37,7 @@ import SettingsModal from './components/SettingsModal';
 import { useCloudSync } from './store/useCloudSync';
 import DiaryCalendar from './components/DiaryCalendar';
 import WeeklyReleases from './components/WeeklyReleases';
+import ForYou from './components/ForYou';
 import ContinueWatching from './components/ContinueWatching';
 import DeleteConfirm from './components/DeleteConfirm';
 import CatalogFilters from './components/CatalogFilters';
@@ -169,6 +170,7 @@ export default function App() {
     removeTitle,
     removeEpisode,
     addViewingSession,
+    setViewingSource,
     changeViewingSession,
     setReleaseAlerts,
     saveReleaseCheck,
@@ -482,6 +484,7 @@ export default function App() {
             toggleEpisodeWatched(meta, season, number);
             showToast('Episódio marcado como visto!');
           }} />
+        <ForYou library={library} tmdbKey={tmdbKey} onOpen={handleOpenTitle} onSettings={() => setSettingsOpen(true)} />
         <WeeklyReleases tmdbKey={tmdbKey} onOpen={handleOpenTitle} onSettings={() => setSettingsOpen(true)} />
       </div>}
       {tab === 'catalog' && <div className="section-heading">
@@ -777,6 +780,7 @@ export default function App() {
         onChangeMovieReview={setMovieReview}
         onToggleEpisodeWatched={toggleEpisodeWatched}
         onAddSession={(item, session) => { addViewingSession(item, session); showToast('Sessão salva!'); }}
+        onViewingSource={setViewingSource}
         onReleaseAlerts={(item, enabled) => { setReleaseAlerts(item, enabled); showToast(enabled ? 'Avisos ativados.' : 'Avisos desativados.'); }}
         onSetEpisodeProgress={(item, season, episode, minutes, runtime) => {
           setEpisodeProgress(item, season, episode, minutes, runtime);

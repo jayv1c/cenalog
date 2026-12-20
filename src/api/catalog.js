@@ -147,11 +147,11 @@ export async function fetchSeriesStatus(item, tmdbKey) {
   throw new Error('Status indisponível');
 }
 
-export async function fetchWeeklyMovies(tmdbKey, start, end, signal) {
+export async function fetchTheatricalMovies(tmdbKey, start, end, signal = AbortSignal.timeout(15000)) {
   if (!tmdbKey) return [];
   const { url, headers } = buildTmdbRequest('/discover/movie', tmdbKey, {
     region: 'BR', 'release_date.gte': start, 'release_date.lte': end,
-    with_release_type: '2|3|4', sort_by: 'popularity.desc', include_adult: 'false',
+    with_release_type: '3|2', sort_by: 'popularity.desc', include_adult: 'false',
   });
   const res = await fetch(url, { headers, signal });
   if (!res.ok) throw new Error('Não foi possível consultar os lançamentos de filmes.');
@@ -346,4 +346,12 @@ export async function fetchTitleProviders(item, key) {
   const type = item.type === 'movie' ? 'movie' : 'tv';
   const data = await tmdbJson(`/${type}/${item.externalId}/watch/providers`, key);
   return new Set((data.results?.BR?.flatrate || []).map((p) => String(p.provider_id)));
+}
+
+export async function fetchRelatedTitles(item, key) {
+  if (!key || item.source !== 'tmdb') return [];
+  const type = item.type === 'movie' ? 'movie' : 'tv';
+  const data = await tmdbJson(`/${type}/${item.externalId}/recommendations`, key);
+  return (data.results || []).filter((r) => !r.adult)
+    .map((r) => normalizeTmdbItem(r, item.type)).filter((r) => r.poster);
 }

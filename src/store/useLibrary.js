@@ -420,6 +420,25 @@ export function useLibrary() {
     });
   }, []);
 
+  const setViewingSource = useCallback((id, source, seasonNumber, episodeNumber) => {
+    const value = String(source || '').trim().slice(0, 80);
+    setLibrary((prev) => {
+      const entry = prev[id];
+      if (!entry) return prev;
+      if (seasonNumber == null) {
+        return { ...prev, [id]: { ...entry, viewingSource: value, updatedAt: Date.now() } };
+      }
+      const season = entry.seasonRecords?.[seasonNumber];
+      const episode = season?.episodes?.[episodeNumber];
+      if (!episode) return prev;
+      return { ...prev, [id]: { ...entry, updatedAt: Date.now(), seasonRecords: {
+        ...entry.seasonRecords, [seasonNumber]: { ...season, episodes: {
+          ...season.episodes, [episodeNumber]: { ...episode, viewingSource: value },
+        } },
+      } } };
+    });
+  }, []);
+
   const changeViewingSession = useCallback((id, sessionId, date) => {
     if (date && (!validDate(date) || date > localDate())) return;
     setLibrary((prev) => {
@@ -567,6 +586,7 @@ export function useLibrary() {
     removeTitle,
     removeEpisode,
     addViewingSession,
+    setViewingSource,
     changeViewingSession,
     setReleaseAlerts,
     saveReleaseCheck,

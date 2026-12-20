@@ -9,10 +9,10 @@ function makeRecords(library, filter) {
     const meta = entry.meta;
     if (!meta || (filter !== 'all' && meta.type !== filter)) return;
     if (meta.type === 'movie' && entry.watched) {
-      records.push({ key: meta.id, meta, date: validDate(entry.watchedAt) ? entry.watchedAt : null });
+      records.push({ key: meta.id, meta, source: entry.viewingSource, date: validDate(entry.watchedAt) ? entry.watchedAt : null });
     }
     if (meta.type === 'movie' && entry.movieInProgress) {
-      records.push({ key: meta.id + '-partial', meta, subtitle: 'Filme · Parcial', date: validDate(entry.progressAt) ? entry.progressAt : null });
+      records.push({ key: meta.id + '-partial', meta, source: entry.viewingSource, subtitle: 'Filme · Parcial', date: validDate(entry.progressAt) ? entry.progressAt : null });
     }
     if (meta.type === 'series') {
       Object.entries(entry.seasonRecords || {}).forEach(([season, data]) => {
@@ -20,7 +20,7 @@ function makeRecords(library, filter) {
           if (!episode.watched && !(episode.progressMinutes > 0)) return;
           const ep = meta.seasons?.find((s) => String(s.number) === season)?.episodes?.find((e) => String(e.number) === number);
           records.push({
-            key: `${meta.id}-${season}-${number}`, meta, season, number,
+            key: `${meta.id}-${season}-${number}`, meta, season, number, source: episode.viewingSource,
             subtitle: `T${season} · E${number}${ep?.title ? ` — ${ep.title}` : ''}${!episode.watched ? ' · Parcial' : ''}`,
             date: validDate(episode.watched ? episode.watchedAt : episode.progressAt) ? (episode.watched ? episode.watchedAt : episode.progressAt) : null,
           });
@@ -28,7 +28,7 @@ function makeRecords(library, filter) {
       });
     }
     (entry.viewingSessions || []).forEach((session) => {
-      records.push({ key: session.id, meta, sessionId: session.id, season: session.season, number: session.episode,
+      records.push({ key: session.id, meta, sessionId: session.id, season: session.season, number: session.episode, source: session.source,
         subtitle: `${session.season != null ? `T${session.season} · E${session.episode} · ` : 'Filme · '}Sessão · ${session.minutes} min`,
         date: validDate(session.date) ? session.date : null });
     });
@@ -42,7 +42,7 @@ function RecordRow({ record, onDateChange, onOpen, onDelete, onSessionDate }) {
     <div className="record-icon">{isMovie ? <Film size={19} /> : <Tv size={19} />}</div>
     <button type="button" className="record-title" onClick={() => onOpen(record.meta)}>
       <strong>{record.meta.title}</strong>
-      <span>{record.subtitle || (isMovie ? 'Filme' : '')}</span>
+      <span>{record.subtitle || (isMovie ? 'Filme' : '')}{record.source ? ' · ' + record.source : ''}</span>
     </button>
     <DateEditButton value={record.date} title={record.meta.title}
       onChange={(date) => record.sessionId ? onSessionDate(record.meta.id, record.sessionId, date) : onDateChange(record.meta.id, date, record.season, record.number)} />
