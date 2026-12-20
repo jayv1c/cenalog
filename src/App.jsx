@@ -11,6 +11,11 @@ import {
   Compass,
   Settings,
   Check,
+  LogIn,
+  LogOut,
+  Cloud,
+  Play,
+  Clapperboard,
 } from 'lucide-react';
 import {
   getSavedTmdbKey,
@@ -28,6 +33,7 @@ import {
 import TitleDetailModal from './components/TitleDetailModal';
 import RatingModal from './components/RatingModal';
 import SettingsModal from './components/SettingsModal';
+import { useCloudSync } from './store/useCloudSync';
 
 function formatDuration(days, hours, mins) {
   if (days > 0) return `${days}d ${hours}h`;
@@ -59,6 +65,7 @@ export default function App() {
 
   const {
     library,
+    replaceLibrary,
     stats,
     syncTitleMeta,
     toggleWatchlist,
@@ -73,6 +80,7 @@ export default function App() {
     exportBackup,
     importBackup,
   } = useLibrary();
+  const cloud = useCloudSync(library, replaceLibrary);
 
   const showToast = useCallback((msg) => {
     setToast(msg);
@@ -264,28 +272,60 @@ export default function App() {
     }));
   }, [stats.byGenre]);
 
+  if (cloud.status === "starting" || cloud.status === "loading" || cloud.status === "load-error") {
+    return <div className="startup-screen">
+      <div className="brand-mark"><Clapperboard size={23} /></div>
+      <h1>CenaLog</h1>
+      <p>{cloud.message || "Preparando seu diário…"}</p>
+      {cloud.status === "load-error" && <button className="btn btn-primary" onClick={cloud.retry}>Tentar novamente</button>}
+    </div>;
+  }
+
   return (
     <div className="app-shell">
       {/* Header */}
       <header className="app-header">
         <div className="brand">
-          <div className="brand-mark">CL</div>
+          <div className="brand-mark"><Clapperboard size={23} /></div>
           <div>
             <h1 className="brand-title">CenaLog</h1>
-            <p className="brand-subtitle">Catálogo online, capas oficiais e notas 0–10 estilo IMDb</p>
+            <p className="brand-subtitle">Diário de séries e filmes</p>
           </div>
         </div>
 
         <div className="header-actions">
-          <span className="source-indicator">
+          <span className="source-indicator catalog-source">
             <span className="source-dot" />
             {sourceName === 'tmdb' ? 'TMDB (Filmes + Séries)' : 'TVmaze (Séries online)'}
           </span>
+          <button type="button" className="btn account-button" onClick={cloud.user ? cloud.logout : cloud.login} disabled={["starting", "loading", "saving"].includes(cloud.status)}>
+            {cloud.user ? <LogOut size={16} /> : <LogIn size={16} />}
+            {cloud.user ? "Sair da conta" : "Entrar com Google"}
+          </button>
           <button type="button" className="btn" onClick={() => setSettingsOpen(true)}>
             <Settings size={14} /> API & Backup
           </button>
         </div>
       </header>
+
+      {cloud.message && (
+        <div className="cloud-message" role="status">
+          <span>{cloud.message}</span>
+          <button className="btn" onClick={cloud.retry}>Tentar novamente</button>
+        </div>
+      )}
+
+      <section className="journal-hero">
+        <div className="hero-art" aria-hidden="true" style={catalogItems[0]?.poster ? { backgroundImage: `url("${catalogItems[0].poster}")` } : undefined} />
+        <div className="hero-content">
+          <div className="hero-eyebrow"><span /> SEU DIÁRIO</div>
+          <h2>Seu diário de filmes e séries.</h2>
+          <p>Acompanhe o que você assiste, organize sua lista e registre suas notas.</p>
+          <div className="cloud-indicator"><Cloud size={15} /> {cloud.user
+            ? (cloud.status === "saving" ? "Salvando na nuvem…" : cloud.status === "ready" ? `Sincronizado · ${cloud.user.displayName || cloud.user.email || "Minha conta"}` : "Verificando sincronização")
+            : "Entre para sincronizar seus aparelhos"}</div>
+        </div>
+      </section>
 
       {/* Counters */}
       <section className="counters-grid" aria-label="Contadores de progresso">
@@ -341,6 +381,10 @@ export default function App() {
           <BarChart3 size={15} /> Estatísticas
         </button>
       </nav>
+
+      {tab === 'catalog' && <div className="section-heading">
+        <div><div className="section-kicker"><Play size={13} /> EXPLORAR</div><h2>Catálogo online</h2></div>
+      </div>}
 
       {/* Main Content */}
       <main>
